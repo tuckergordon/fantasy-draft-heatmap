@@ -2,6 +2,7 @@
 //   node scripts/check-browser.cjs [screenshot-dir]
 // Uses the pre-installed Chromium via Playwright.
 const path = require('node:path');
+const os = require('node:os');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 
@@ -9,15 +10,25 @@ const LEAGUE = '1392950946014715904';
 const outDir = process.argv[2] || path.join(__dirname, '..', 'test-results');
 
 (async () => {
+  // Test what ships: build the site the way the deploy does, then serve that.
   const { serve } = await import('./serve.mjs');
-  const server = await serve(0);
+  const { buildSite } = await import('./build-site.mjs');
+  const buildDir = path.join(require('node:fs').mkdtempSync(path.join(os.tmpdir(), 'heatmap-')), 'build');
+  const BUILD_ID = 'testbuild123';
+  await buildSite({ outDir: buildDir, siteUrl: 'https://example.test', buildId: BUILD_ID });
+  const server = await serve(0, buildDir);
   const base = `http://127.0.0.1:${server.address().port}/`;
   const browser = await chromium.launch();
   const errors = [];
+  const assetRequests = [];
 
   const open = async (viewport, colorScheme, hasTouch = false) => {
     const ctx = await browser.newContext({ viewport, colorScheme, hasTouch, isMobile: hasTouch });
     const page = await ctx.newPage();
+    page.on('request', (r) => {
+      const u = new URL(r.url());
+      if (u.origin === base.replace(/\/$/, '')) assetRequests.push(u);
+    });
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     return page;
@@ -125,6 +136,15 @@ const outDir = process.argv[2] || path.join(__dirname, '..', 'test-results');
   await page.click('button[type=submit]');
   await page.waitForSelector('#status.error');
   assert.match(await page.locator('#status').innerText(), /Could not reach Sleeper/);
+
+  // Every script, stylesheet and data file is requested with the build id, so a new deploy
+  // cannot be served old cached copies. The page itself and images are not versioned.
+  const versionedKinds = assetRequests.filter((u) => /\.(js|css|json)$/.test(u.pathname));
+  const names = new Set(versionedKinds.map((u) => u.pathname));
+  for (const f of ['/src/app.js', '/src/api.js', '/src/logic.js', '/style.css', '/expected-points.json', '/expected-points-by-position.json']) {
+    assert.ok(names.has(f), `${f} was requested`);
+  }
+  for (const u of versionedKinds) assert.equal(u.searchParams.get('v'), BUILD_ID, `${u.pathname} carries the build id`);
 
   await browser.close();
   server.close();

@@ -25,7 +25,7 @@
 
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='11' height='11' fill='%233f8ad8'/%3E%3Crect x='13' width='11' height='11' fill='%23ebebeb'/%3E%3Crect y='13' width='11' height='11' fill='%23ebebeb'/%3E%3Crect x='13' y='13' width='11' height='11' fill='%23f28e2b'/%3E%3C/svg%3E">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=__BUILD_ID__">
 </head>
 <body>
   <header class="page-head">
@@ -77,6 +77,10 @@
     <p>Data from the <a href="https://docs.sleeper.com/">Sleeper API</a>. Scoring is half-PPR. Expected points come from curves fit to 2018&ndash;2025 average draft position and season points, one per position (QB, RB, WR, TE) and one for all four together.</p>
   </footer>
 
-  <script type="module" src="src/app.js"></script>
+  <!-- __BUILD_ID__ is the commit hash, filled in at deploy time (see scripts/build-site.mjs).
+       The import map gives the imported modules the same ?v= so every deploy loads fresh files.
+       Browsers without import map support load the unversioned URLs. -->
+  <script type="importmap">{"imports":{"./src/api.js":"./src/api.js?v=__BUILD_ID__","./src/logic.js":"./src/logic.js?v=__BUILD_ID__"}}</script>
+  <script type="module" src="src/app.js?v=__BUILD_ID__"></script>
 </body>
 </html>

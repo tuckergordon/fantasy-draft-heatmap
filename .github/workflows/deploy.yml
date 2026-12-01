@@ -29,25 +29,16 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Assemble site
-        run: |
-          mkdir build
-          cp index.html style.css expected-points.json expected-points-by-position.json og-image.png apple-touch-icon.png build/
-          cp -r src build/src
-
       - name: Configure Pages
         id: pages
         uses: actions/configure-pages@v5
 
-      - name: Set site URL in link preview tags
+      - name: Assemble site
         env:
+          # base_url is the custom domain if one is set, otherwise https://<user>.github.io/<repo>.
           SITE_URL: ${{ steps.pages.outputs.base_url }}
-        run: |
-          # Preview tags need absolute URLs. base_url is the custom domain if one is set,
-          # otherwise https://<user>.github.io/<repo>.
-          sed -i "s|__SITE_URL__|${SITE_URL%/}|g" build/index.html
-          grep -c "__SITE_URL__" build/index.html && exit 1 || true
-          grep -E 'og:(url|image)"' build/index.html
+          BUILD_ID: ${{ github.sha }}
+        run: node scripts/build-site.mjs build "$SITE_URL" "$BUILD_ID"
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
