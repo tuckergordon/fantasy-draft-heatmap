@@ -10,16 +10,24 @@ const resultEl = $('result');
 const boardEl = $('board');
 const tip = $('tip');
 
-let curvePromise;
+let curvesPromise;
 let runId = 0;
+let comparison = new URLSearchParams(location.search).get('compare') === 'all' ? 'all' : 'position';
+let current = null; // the loaded league, kept so the comparison can change without refetching
 let currentWeeks = 0; // weeks scored for the board on screen, used by the tooltip
 
-function getCurve() {
-  curvePromise ??= fetch('expected-points.json').then((r) => {
-    if (!r.ok) throw new Error(`expected-points.json: HTTP ${r.status}`);
-    return r.json();
-  });
-  return curvePromise;
+const getJson = (url) => fetch(url).then((r) => {
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  return r.json();
+});
+
+// The pooled curve is required. Without the per-position file the page still works, pooled only.
+function getCurves() {
+  curvesPromise ??= Promise.all([
+    getJson('expected-points.json'),
+    getJson('expected-points-by-position.json').catch(() => null),
+  ]).then(([curve, positionCurves]) => ({ curve, positionCurves }));
+  return curvesPromise;
 }
 
 function setStatus(text, isError = false) {
@@ -42,11 +50,13 @@ function el(tag, className, text) {
 
 const fmt1 = (n) => n.toFixed(1);
 
+const baselineText = (c) => (c.baseline === 'all' ? 'all positions' : `${c.baseline} picks`) + ' at this slot';
+
 function cellSummary(c, weeks) {
   const who = `${c.name}, ${c.position ?? 'unknown position'}${c.team ? ` ${c.team}` : ''}`;
   if (!c.heat) return `${c.label} ${who}: ${fmt1(c.points)} points. No expectation for this position.`;
   if (c.diff == null) return `${c.label} ${who}: ${fmt1(c.points)} points. No weeks scored yet.`;
-  return `${c.label} ${who}: ${fmt1(c.points)} points, expected ${fmt1(c.expected)} through week ${weeks}, difference ${formatSigned(c.diff)}.`;
+  return `${c.label} ${who}: ${fmt1(c.points)} points, expected ${fmt1(c.expected)} through week ${weeks} (${baselineText(c)}), difference ${formatSigned(c.diff)}.`;
 }
 
 function renderBoard(board, weeks) {
@@ -111,7 +121,18 @@ function renderLegend() {
   }
 }
 
+function renderComparison(data) {
+  const fieldset = $('compare');
+  fieldset.hidden = !data.hasPositionCurves;
+  for (const r of fieldset.querySelectorAll('input')) r.checked = r.value === data.comparison;
+  $('legend-key').textContent = (data.comparison === 'position'
+    ? 'Gray: on par with the usual points for that position at that pick. '
+    : 'Gray: on par with the usual points for any QB, RB, WR or TE at that pick. ')
+    + 'Kickers and defenses have no color.';
+}
+
 function render(data) {
+  current = data;
   currentWeeks = data.weeks;
   $('league-title').textContent = data.leagueName;
   $('league-sub').textContent = data.weeks >= 18
@@ -122,6 +143,10 @@ function render(data) {
   const note = $('rec-note');
   note.hidden = !data.recNote;
   note.textContent = data.recNote ?? '';
+  const sf = $('sf-note');
+  sf.hidden = !data.superflexNote;
+  sf.textContent = data.superflexNote ?? '';
+  renderComparison(data);
   renderLegend();
   renderBoard(data.board, data.weeks);
   document.title = `${data.leagueName} draft heat map`;
@@ -135,8 +160,9 @@ async function show(leagueId) {
   hideTip();
   setStatus('Loading league…');
   try {
-    const curve = await getCurve();
-    const data = await loadBoard(leagueId, { curve });
+    const { curve, positionCurves } = await getCurves();
+    const data = await loadBoard(leagueId, { curve, positionCurves, comparison: positionCurves ? comparison : 'all' });
+    data.hasPositionCurves = Boolean(positionCurves);
     if (id !== runId) return;
     setStatus('');
     render(data);
@@ -161,6 +187,9 @@ function tipContent(c, weeks) {
   if (c.heat && c.expected != null) {
     add(`Expected thru wk ${weeks}`, `${fmt1(c.expected)} pts`);
     if (c.diff != null) add('Difference', formatSigned(c.diff));
+    frag.append(dl);
+    frag.append(el('div', 'tip-basis', `Based on the average for ${baselineText(c)}.`));
+    return frag;
   } else if (!c.heat) {
     frag.append(el('div', null, 'No expectation curve for this position.'));
   }
@@ -217,6 +246,25 @@ document.addEventListener('click', (e) => { if (!e.target.closest?.('#board')) h
 $('board-wrap').addEventListener('scroll', hideTip, { passive: true });
 
 // ---- wiring ----
+function writeUrl(leagueId) {
+  const url = new URL(location.href);
+  url.searchParams.set('league', leagueId);
+  if (comparison === 'all') url.searchParams.set('compare', 'all');
+  else url.searchParams.delete('compare');
+  history.replaceState(null, '', url);
+}
+
+$('compare').addEventListener('change', (e) => {
+  if (!current || e.target.name !== 'compare') return;
+  comparison = e.target.value;
+  current.comparison = comparison;
+  current.board = current.rebuild(comparison);
+  renderComparison(current);
+  renderBoard(current.board, current.weeks);
+  hideTip();
+  writeUrl(current.leagueId);
+});
+
 function submit(raw) {
   const id = parseLeagueId(raw);
   if (!id) {
@@ -225,9 +273,7 @@ function submit(raw) {
     return;
   }
   input.value = id;
-  const url = new URL(location.href);
-  url.searchParams.set('league', id);
-  history.replaceState(null, '', url);
+  writeUrl(id);
   show(id);
 }
 

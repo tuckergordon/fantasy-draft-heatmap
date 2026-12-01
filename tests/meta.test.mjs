@@ -52,3 +52,9 @@ test('the deploy workflow fills in the site URL and ships the images', () => {
   assert.match(wf, /og-image\.png/);
   assert.match(wf, /apple-touch-icon\.png/);
 });
+
+test('the deploy workflow ships both expected-points files the page fetches', () => {
+  const wf = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+  for (const file of app.match(/expected-points[\w-]*\.json/g)) assert.ok(wf.includes(file), `${file} is copied into build/`);
+});

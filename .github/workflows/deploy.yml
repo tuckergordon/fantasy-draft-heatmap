@@ -32,7 +32,7 @@ jobs:
       - name: Assemble site
         run: |
           mkdir build
-          cp index.html style.css expected-points.json og-image.png apple-touch-icon.png build/
+          cp index.html style.css expected-points.json expected-points-by-position.json og-image.png apple-touch-icon.png build/
           cp -r src build/src
 
       - name: Configure Pages

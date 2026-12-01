@@ -65,6 +65,7 @@ const outDir = process.argv[2] || path.join(__dirname, '..', 'test-results');
       assert.match(tip, /Actual/);
       assert.match(tip, /Expected thru wk 12/);
       assert.match(tip, /Difference/);
+      assert.match(tip, /Based on the average for RB picks at this slot/);
 
       await page.screenshot({ path: path.join(outDir, `${name}-${scheme}.png`) });
       if (name === 'desktop' && scheme === 'light') {
@@ -91,6 +92,32 @@ const outDir = process.argv[2] || path.join(__dirname, '..', 'test-results');
   await page.waitForSelector('td.cell', { timeout: 60000 });
   assert.match(page.url(), new RegExp(`\\?league=${LEAGUE}$`));
   await page.screenshot({ path: path.join(outDir, 'submit-flow.png') });
+
+  // Comparison toggle: position-specific by default, pooled on request, kept in the URL
+  const diffOf = async (n) => Number((await page.locator(`td.cell[data-pick="${n}"] .diff`).innerText()).replace('\u2212', '-'));
+  const QB_PICK = 63; // 5.07 Drake Maye, QB (round 5 starts at pick 57, slot 7)
+  assert.equal(await page.locator('input[name=compare][value=position]').isChecked(), true);
+  assert.doesNotMatch(page.url(), /compare=/);
+  const qbByPosition = await diffOf(QB_PICK);
+  await page.check('input[name=compare][value=all]');
+  assert.match(page.url(), /compare=all/);
+  assert.match(page.url(), new RegExp(`league=${LEAGUE}`));
+  const qbPooled = await diffOf(QB_PICK);
+  assert.ok(qbPooled - qbByPosition > 60, `QB looks much better against the pooled curve (${qbPooled} vs ${qbByPosition})`);
+  assert.match(await page.locator('#legend-key').innerText(), /any QB, RB, WR or TE/);
+  await page.locator(`td.cell[data-pick="${QB_PICK}"]`).hover();
+  assert.match(await page.locator('#tip').innerText(), /all positions at this slot/);
+  await page.screenshot({ path: path.join(outDir, 'compare-all.png') });
+  await page.check('input[name=compare][value=position]');
+  assert.doesNotMatch(page.url(), /compare=/);
+  assert.equal(await diffOf(QB_PICK), qbByPosition);
+  await page.locator(`td.cell[data-pick="${QB_PICK}"]`).hover();
+  assert.match(await page.locator('#tip').innerText(), /QB picks at this slot/);
+  // A link with compare=all opens in that mode
+  await page.goto(`${base}?league=${LEAGUE}&compare=all`);
+  await page.waitForSelector('td.cell', { timeout: 60000 });
+  assert.equal(await page.locator('input[name=compare][value=all]').isChecked(), true);
+  assert.equal(await diffOf(QB_PICK), qbPooled);
 
   // Network failure
   await page.route('https://api.sleeper.app/**', (r) => r.abort());

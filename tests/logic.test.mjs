@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   parseLeagueId, weeksScored, expectedFullSeason, expectedThroughWeek, pointsDifference,
   hasHeat, slotForPick, pickInRound, pickLabel, heatColors, contrastRatio, formatSigned,
-  teamName, chooseDraft, checkDraft, buildBoard,
+  teamName, chooseDraft, checkDraft, buildBoard, isSuperflex,
 } from '../src/logic.js';
 
 // A tiny curve: index = overall pick, index 0 unused. Pick 1 = 200 ... pick 6 = 150, then flat.
@@ -212,4 +212,58 @@ test('buildBoard leaves a missing pick as an empty cell and falls back to snake 
   assert.equal(b.rows[0].cells[0].pickNo, 1);
   assert.equal(b.rows[1].cells[1].pickNo, 3);
   assert.equal(b.rows[1].cells[0], null);
+});
+
+// --- position-specific curves ---
+// Picks 1-6 from the board above: RB, WR, TE, DEF, K, WR. QBs score more at every slot, RBs less.
+const positionCurves = {
+  RB: [null, 180, 170, 160, 150, 140, 130],
+  WR: [null, 190, 180, 170, 160, 150, 140],
+  TE: [null, 150, 140, 130, 120, 110, 100],
+  QB: [null, 300, 290, 280, 270, 260, 250],
+};
+
+test('buildBoard compares each pick with the curve for its own position by default', () => {
+  const b = buildBoard({ draft, picks, users, rosters, stats, curve, positionCurves, weeks: 18 });
+  const gibbs = b.rows[0].cells[0]; // pick 1, RB
+  assert.equal(gibbs.expected, 180);
+  assert.equal(gibbs.diff, 200 - 180);
+  assert.equal(gibbs.baseline, 'RB');
+  const chase = b.rows[0].cells[1]; // pick 2, WR
+  assert.equal(chase.expected, 180);
+  assert.equal(chase.baseline, 'WR');
+  const bowers = b.rows[1].cells[1]; // pick 3, TE
+  assert.equal(bowers.expected, 130);
+});
+
+test('buildBoard prorates position curves by weeks scored too', () => {
+  const b = buildBoard({ draft, picks, users, rosters, stats, curve, positionCurves, weeks: 9 });
+  assert.equal(b.rows[0].cells[0].expected, 180 * 9 / 18);
+});
+
+test('buildBoard with comparison "all" uses the pooled curve for every position', () => {
+  const b = buildBoard({ draft, picks, users, rosters, stats, curve, positionCurves, comparison: 'all', weeks: 18 });
+  assert.equal(b.rows[0].cells[0].expected, 200);
+  assert.equal(b.rows[0].cells[0].baseline, 'all');
+});
+
+test('buildBoard falls back to the pooled curve when a position has no curve of its own', () => {
+  const b = buildBoard({ draft, picks, users, rosters, stats, curve, positionCurves: { WR: positionCurves.WR }, weeks: 18 });
+  assert.equal(b.rows[0].cells[0].expected, 200); // RB has no curve
+  assert.equal(b.rows[0].cells[0].baseline, 'all');
+  assert.equal(b.rows[0].cells[1].expected, 180); // WR does
+});
+
+test('team totals follow the chosen comparison', () => {
+  const b = buildBoard({ draft, picks, users, rosters, stats, curve, positionCurves, weeks: 18 });
+  assert.equal(b.totals[0], 200 - 180); // Gibbs only
+  assert.equal(b.totals[1], (100 - 180) + (90 - 130) + (0 - 140)); // Chase, Bowers, Nobody (WR, pick 6)
+});
+
+test('isSuperflex spots a second QB-capable starter slot', () => {
+  assert.equal(isSuperflex({ roster_positions: ['QB', 'RB', 'RB', 'WR', 'WR', 'TE', 'FLEX', 'SUPER_FLEX', 'BN'] }), true);
+  assert.equal(isSuperflex({ roster_positions: ['QB', 'QB', 'RB', 'WR', 'BN'] }), true);
+  assert.equal(isSuperflex({ roster_positions: ['QB', 'RB', 'RB', 'WR', 'WR', 'TE', 'FLEX', 'K', 'DEF', 'BN'] }), false);
+  assert.equal(isSuperflex({}), false);
+  assert.equal(isSuperflex(undefined), false);
 });

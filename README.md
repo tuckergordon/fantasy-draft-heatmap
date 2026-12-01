@@ -9,16 +9,18 @@ Open the page, paste a Sleeper league ID, and the board loads. The address bar u
 - One row per round and one column per team, in snake order (even rounds run right to left). Column headers use the owner's team name, or their display name if they have no team name.
 - Each cell shows the pick label (`1.01`), player, position and NFL team, season points so far, and the difference from expectation (`+34.2`). Hover or tap a cell for actual points, expected points and the difference.
 - Blue means the player beat the expectation for that slot. Orange means the player fell short. Gray means on par. The scale runs to plus or minus 60 points and then stops. The number stays in every cell, so color is never the only signal.
-- Kickers and defenses show points but get no color, because the curve covers QB, RB, WR and TE only.
+- Kickers and defenses show points but get no color, because the curves cover QB, RB, WR and TE only.
+- By default each pick is compared with players of the same position at that slot, so a late-round QB is not rated against the average RB or WR. A switch above the board compares against all four positions pooled instead. The choice is kept in the link as `?compare=all`.
+- Superflex leagues get a note. The curves come from 1-QB drafts, where QBs go later, so QB picks in superflex leagues face a higher bar and look worse than they are.
 - A footer row totals each team's difference over its colored picks.
 - Scoring is half-PPR (`pts_half_ppr` from Sleeper). If the league's `scoring_settings.rec` is not 0.5, a note says the values use standard half-PPR scoring.
 - Messages cover: league not found, league has no draft, draft not complete, auction draft (only snake and linear are supported), and network errors.
 
-Expected points for a pick come from the full-season curve at the overall pick number (`pick_no`), not the round. In a 14-team league, pick 15 is 2.01 and still reads the 15th value. While a season is in progress, expected points are prorated: `curve[pick] * weeks_scored / 18`. `weeks_scored` is the league's `settings.last_scored_leg` when the league season is the current NFL season, and 18 otherwise. The page says "through week N".
+Expected points for a pick come from a full-season curve at the overall pick number (`pick_no`), not the round. The curve is the one for the pick's position, or the pooled curve if you switch it. In a 14-team league, pick 15 is 2.01 and still reads the 15th value. While a season is in progress, expected points are prorated: `curve[pick] * weeks_scored / 18`. `weeks_scored` is the league's `settings.last_scored_leg` when the league season is the current NFL season, and 18 otherwise. The page says "through week N".
 
 ## How the expected-points curve is built
 
-`scripts/build_expected_points.py` builds `expected-points.json` from data:
+`scripts/build_expected_points.py` builds `expected-points.json` (all positions pooled) and `expected-points-by-position.json` (one curve each for QB, RB, WR and TE) from data:
 
 1. Download Fantasy Football Calculator half-PPR ADP (12 teams) for 2018 to 2025.
 2. Drop `DEF` and `PK` rows.
@@ -28,7 +30,9 @@ Expected points for a pick come from the full-season curve at the overall pick n
 6. Smooth with a Gaussian (sigma 10 picks), then take a running minimum so the curve never rises.
 7. Hold the curve flat from pick 160 to pick 400. Picks beyond 400 use the last value.
 
-The file is a JSON array indexed by overall pick number. Index 0 is `null` and unused, so `curve[1]` is pick 1. The curve runs from about 221 at pick 1 to about 100 at pick 160 and after. The script prints a round-by-round comparison with the raw data and a text chart so you can check the fit by eye.
+`expected-points.json` is a JSON array indexed by overall pick number. Index 0 is `null` and unused, so `curve[1]` is pick 1. The pooled curve runs from about 221 at pick 1 to about 100 at pick 160 and after.
+
+`expected-points-by-position.json` is an object with the same kind of array under `QB`, `RB`, `WR` and `TE`. Each is fit with the steps above on that position's players only. QB and TE have fewer players (about 170 and 140), so they use a wider smoothing width (15 picks, against 10 for RB and WR). Left of a position's earliest drafted player the curve is flat at that player's level, so the QB curve at pick 1 is an extrapolation. Players drafted that early are rare. Season points differ a lot by position at the same slot: for picks 37 to 84 the averages are about 276 for QB, 149 for WR, 130 for RB and 123 for TE, against 159 pooled. The script prints a round-by-round comparison with the raw data and a text chart so you can check the fit by eye.
 
 To regenerate it (Python 3, no packages needed):
 
@@ -58,7 +62,7 @@ node scripts/check-browser.cjs test-results
 
 ## Deploy to GitHub Pages
 
-`.github/workflows/deploy.yml` runs on every push to `main` and on manual dispatch. The `build` job runs the tests, copies `index.html`, `style.css`, `expected-points.json` and `src/` into `build/`, and uploads it. The `deploy` job publishes it.
+`.github/workflows/deploy.yml` runs on every push to `main` and on manual dispatch. The `build` job runs the tests, copies `index.html`, `style.css`, both expected-points files, the two images and `src/` into `build/`, and uploads it. The `deploy` job publishes it.
 
 One-time setup in the repository on GitHub:
 

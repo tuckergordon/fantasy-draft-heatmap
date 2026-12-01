@@ -89,3 +89,16 @@ def build_curve(points, last_pick, total_picks, sigma=5.0):
     flat = smooth[-1]
     curve = smooth + [flat] * (total_picks - last_pick)
     return [None] + curve
+
+
+def build_position_curves(rows, last_pick, total_picks, sigmas, default_sigma=10.0):
+    """rows: list of (adp, position, season_points). Returns {position: curve}.
+
+    Each position gets its own curve from build_curve, using only rows with ADP <= last_pick.
+    Left of a position's earliest drafted player the curve is flat at that player's level.
+    """
+    curves = {}
+    for pos in sorted({r[1] for r in rows}):
+        pts = [(adp, pts) for adp, p, pts in rows if p == pos and adp <= last_pick]
+        curves[pos] = build_curve(pts, last_pick, total_picks, sigmas.get(pos, default_sigma))
+    return curves

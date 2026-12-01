@@ -48,13 +48,20 @@
         <h2 id="league-title"></h2>
         <p id="league-sub" class="sub"></p>
         <p id="rec-note" class="note" hidden></p>
+        <p id="sf-note" class="note" hidden></p>
       </div>
+
+      <fieldset id="compare" class="compare" hidden>
+        <legend>Compare each pick with</legend>
+        <label><input type="radio" name="compare" value="position" checked> The same position</label>
+        <label><input type="radio" name="compare" value="all"> All positions</label>
+      </fieldset>
 
       <div class="legend" aria-label="Color scale">
         <span class="legend-label">Behind expectation</span>
         <span id="legend-swatches" class="swatches" aria-hidden="true"></span>
         <span class="legend-label">Ahead of expectation</span>
-        <span class="legend-key">Gray: on par. Kickers and defenses have no color.</span>
+        <span id="legend-key" class="legend-key"></span>
       </div>
 
       <div class="board-wrap" id="board-wrap" tabindex="-1">
@@ -67,7 +74,7 @@
   <div id="tip" class="tip" role="tooltip" hidden></div>
 
   <footer class="page-foot">
-    <p>Data from the <a href="https://docs.sleeper.com/">Sleeper API</a>. Scoring is half-PPR. Expected points come from a curve fit to 2018&ndash;2025 average draft position and season points for QB, RB, WR and TE.</p>
+    <p>Data from the <a href="https://docs.sleeper.com/">Sleeper API</a>. Scoring is half-PPR. Expected points come from curves fit to 2018&ndash;2025 average draft position and season points, one per position (QB, RB, WR, TE) and one for all four together.</p>
   </footer>
 
   <script type="module" src="src/app.js"></script>
