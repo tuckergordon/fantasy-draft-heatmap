@@ -24,11 +24,11 @@ function walk(dir) {
 test('the built site contains everything the page loads', () => {
   const out = build();
   for (const f of [
-    'index.html', 'style.css', 'expected-points.json', 'expected-points-by-position.json',
-    'og-image.png', 'apple-touch-icon.png', 'src/app.js', 'src/api.js', 'src/logic.js',
+    'index.html', 'table.html', 'style.css', 'expected-points.json', 'expected-points-by-position.json',
+    'og-image.png', 'apple-touch-icon.png', 'src/app.js', 'src/table.js', 'src/shared.js', 'src/api.js', 'src/logic.js',
   ]) assert.ok(existsSync(path.join(out, f)), `${f} is in the build`);
   // Every curve file the app fetches must be shipped.
-  for (const f of new Set(readFileSync(path.join(root, 'src/app.js'), 'utf8').match(/expected-points[\w-]*\.json/g))) {
+  for (const f of new Set(readFileSync(path.join(root, 'src/shared.js'), 'utf8').match(/expected-points[\w-]*\.json/g))) {
     assert.ok(existsSync(path.join(out, f)), `${f} is in the build`);
   }
 });
@@ -58,8 +58,35 @@ test('stylesheet, entry script and imported modules carry the build id', () => {
   assert.ok(html.indexOf('type="importmap"') < html.indexOf('type="module"'));
 });
 
+test('both pages version their stylesheet, entry script and every module they import', () => {
+  const out = build('https://example.com', 'abc1234def');
+  const html = read(out, 'table.html');
+  assert.match(html, /href="style\.css\?v=abc1234def"/);
+  assert.match(html, /src="src\/table\.js\?v=abc1234def"/);
+  for (const page of ['index.html', 'table.html']) {
+    const map = JSON.parse(read(out, page).match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]);
+    for (const m of ['api', 'logic', 'shared']) assert.equal(map.imports[`./src/${m}.js`], `./src/${m}.js?v=abc1234def`, `${page} maps ${m}.js`);
+  }
+});
+
+test('every module a page imports is in its import map', () => {
+  for (const [page, entry] of [['index.html', 'src/app.js'], ['table.html', 'src/table.js']]) {
+    const html = readFileSync(path.join(root, page), 'utf8');
+    const map = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
+    const seen = new Set();
+    const visit = (file) => {
+      for (const m of readFileSync(path.join(root, file), 'utf8').matchAll(/from '(\.\/[^']+)'/g)) {
+        const key = `./src/${m[1].slice(2)}`;
+        assert.ok(map[key], `${page} import map has ${key}`);
+        if (!seen.has(key)) { seen.add(key); visit(key.slice(2)); }
+      }
+    };
+    visit(entry);
+  }
+});
+
 test('the source modules import each other without a version, so a new build id changes every URL', () => {
-  for (const f of ['src/app.js', 'src/api.js']) {
+  for (const f of ['src/app.js', 'src/table.js', 'src/shared.js', 'src/api.js']) {
     const src = readFileSync(path.join(root, f), 'utf8');
     for (const m of src.matchAll(/from '(\.\/[^']+)'/g)) assert.doesNotMatch(m[1], /\?/, `${f} imports ${m[1]}`);
   }

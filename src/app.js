@@ -1,6 +1,9 @@
-// Browser UI: reads ?league=, loads the board, draws it, and shows tooltips.
-import { loadBoard, BoardError } from './api.js';
-import { formatSigned, heatColors, parseLeagueId, HEAT_CLAMP } from './logic.js';
+// Board page: reads ?league=, loads the board, draws it with the best and worst picks, and shows tooltips.
+import { bestAndWorst, flattenPicks, parseLeagueId, HEAT_CLAMP } from './logic.js';
+import {
+  baselineText, colorVars, comparisonFromUrl, el, errorText, fmt1, formatSigned, leagueQuery, leagueSubtitle,
+  loadLeague, renderComparison, setNote, setStatus as setStatusOn, writeUrl as writeUrlOn,
+} from './shared.js';
 
 const $ = (id) => document.getElementById(id);
 const form = $('league-form');
@@ -10,52 +13,12 @@ const resultEl = $('result');
 const boardEl = $('board');
 const tip = $('tip');
 
-let curvesPromise;
 let runId = 0;
-let comparison = new URLSearchParams(location.search).get('compare') === 'all' ? 'all' : 'position';
+let comparison = comparisonFromUrl();
 let current = null; // the loaded league, kept so the comparison can change without refetching
 let currentWeeks = 0; // weeks scored for the board on screen, used by the tooltip
 
-// index.html loads this file as app.js?v=<build id>. Pass the same id on data files so a new
-// deploy never reads an old cached copy of them.
-const buildId = new URL(import.meta.url).searchParams.get('v');
-const versioned = (url) => (buildId ? `${url}?v=${encodeURIComponent(buildId)}` : url);
-
-const getJson = (url) => fetch(versioned(url)).then((r) => {
-  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
-  return r.json();
-});
-
-// The pooled curve is required. Without the per-position file the page still works, pooled only.
-function getCurves() {
-  curvesPromise ??= Promise.all([
-    getJson('expected-points.json'),
-    getJson('expected-points-by-position.json').catch(() => null),
-  ]).then(([curve, positionCurves]) => ({ curve, positionCurves }));
-  return curvesPromise;
-}
-
-function setStatus(text, isError = false) {
-  statusEl.textContent = text;
-  statusEl.classList.toggle('error', isError);
-  statusEl.setAttribute('role', isError ? 'alert' : 'status');
-}
-
-function colorVars(diff, clamp) {
-  const c = heatColors(diff, clamp);
-  return `--bg-l:${c.light.bg};--fg-l:${c.light.fg};--bg-d:${c.dark.bg};--fg-d:${c.dark.fg}`;
-}
-
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text != null) node.textContent = text;
-  return node;
-}
-
-const fmt1 = (n) => n.toFixed(1);
-
-const baselineText = (c) => (c.baseline === 'all' ? 'all positions' : `${c.baseline} picks`) + ' at this slot';
+const setStatus = (text, isError) => setStatusOn(statusEl, text, isError);
 
 function cellSummary(c, weeks) {
   const who = `${c.name}, ${c.position ?? 'unknown position'}${c.team ? ` ${c.team}` : ''}`;
@@ -126,37 +89,56 @@ function renderLegend() {
   }
 }
 
-function renderComparison(data) {
-  const fieldset = $('compare');
-  fieldset.hidden = !data.hasPositionCurves;
-  for (const r of fieldset.querySelectorAll('input')) r.checked = r.value === data.comparison;
-  $('legend-key').textContent = (data.comparison === 'position'
-    ? 'Gray: on par with the usual points for that position at that pick. '
-    : 'Gray: on par with the usual points for any QB, RB, WR or TE at that pick. ')
-    + 'Kickers and defenses have no color.';
+const PICK_LIST_SIZE = 5;
+
+function pickItem(p) {
+  const li = el('li', 'extreme');
+  li.setAttribute('style', colorVars(p.diff, HEAT_CLAMP));
+  const who = el('span', 'extreme-who');
+  who.append(
+    el('span', 'extreme-name', p.name),
+    el('span', 'extreme-meta', [p.position, p.team].filter(Boolean).join(' · ')),
+    el('span', 'extreme-meta', `${p.label} · ${p.teamName}`),
+  );
+  const nums = el('span', 'extreme-nums');
+  nums.append(
+    el('span', 'extreme-diff', formatSigned(p.diff)),
+    el('span', 'extreme-meta', `${fmt1(p.points)} vs ${fmt1(p.expected)}`),
+  );
+  li.append(who, nums);
+  return li;
+}
+
+function renderExtremes(board) {
+  const { best, worst } = bestAndWorst(flattenPicks(board), PICK_LIST_SIZE);
+  const box = $('extremes');
+  box.hidden = best.length === 0 && worst.length === 0;
+  for (const [id, list] of [['best-list', best], ['worst-list', worst]]) {
+    const ol = $(id);
+    ol.replaceChildren(...list.map(pickItem));
+    if (list.length === 0) ol.append(el('li', 'extreme-none', 'None'));
+  }
 }
 
 function render(data) {
   current = data;
   currentWeeks = data.weeks;
   $('league-title').textContent = data.leagueName;
-  $('league-sub').textContent = data.weeks >= 18
-    ? `${data.season} season, final. Half-PPR points.`
-    : data.weeks === 0
-      ? `${data.season} season. No weeks scored yet.`
-      : `${data.season} season, through week ${data.weeks}. Half-PPR points.`;
-  const note = $('rec-note');
-  note.hidden = !data.recNote;
-  note.textContent = data.recNote ?? '';
-  const sf = $('sf-note');
-  sf.hidden = !data.superflexNote;
-  sf.textContent = data.superflexNote ?? '';
-  renderComparison(data);
+  $('league-sub').textContent = leagueSubtitle(data);
+  setNote($('rec-note'), data.recNote);
+  setNote($('sf-note'), data.superflexNote);
+  renderComparison(data, $('compare'), $('legend-key'));
   renderLegend();
+  renderExtremes(data.board);
   renderBoard(data.board, data.weeks);
+  updateTableLink();
   document.title = `${data.leagueName} draft heat map`;
   resultEl.hidden = false;
   hideTip();
+}
+
+function updateTableLink() {
+  $('table-link').href = `table.html${leagueQuery(current.leagueId, comparison)}`;
 }
 
 async function show(leagueId) {
@@ -165,16 +147,13 @@ async function show(leagueId) {
   hideTip();
   setStatus('Loading league…');
   try {
-    const { curve, positionCurves } = await getCurves();
-    const data = await loadBoard(leagueId, { curve, positionCurves, comparison: positionCurves ? comparison : 'all' });
-    data.hasPositionCurves = Boolean(positionCurves);
+    const data = await loadLeague(leagueId, comparison);
     if (id !== runId) return;
     setStatus('');
     render(data);
   } catch (err) {
     if (id !== runId) return;
-    if (err instanceof BoardError) setStatus(err.message, true);
-    else setStatus('Something went wrong loading the page data. Reload and try again.', true);
+    setStatus(errorText(err), true);
     document.title = 'Draft Heat Map for Sleeper';
   }
 }
@@ -251,23 +230,17 @@ document.addEventListener('click', (e) => { if (!e.target.closest?.('#board')) h
 $('board-wrap').addEventListener('scroll', hideTip, { passive: true });
 
 // ---- wiring ----
-function writeUrl(leagueId) {
-  const url = new URL(location.href);
-  url.searchParams.set('league', leagueId);
-  if (comparison === 'all') url.searchParams.set('compare', 'all');
-  else url.searchParams.delete('compare');
-  history.replaceState(null, '', url);
-}
-
 $('compare').addEventListener('change', (e) => {
   if (!current || e.target.name !== 'compare') return;
   comparison = e.target.value;
   current.comparison = comparison;
   current.board = current.rebuild(comparison);
-  renderComparison(current);
+  renderComparison(current, $('compare'), $('legend-key'));
+  renderExtremes(current.board);
   renderBoard(current.board, current.weeks);
+  updateTableLink();
   hideTip();
-  writeUrl(current.leagueId);
+  writeUrlOn(current.leagueId, comparison);
 });
 
 function submit(raw) {
@@ -278,7 +251,7 @@ function submit(raw) {
     return;
   }
   input.value = id;
-  writeUrl(id);
+  writeUrlOn(id, comparison);
   show(id);
 }
 
