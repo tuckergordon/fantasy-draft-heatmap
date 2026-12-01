@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Draft Heat Map for Sleeper</title>
+  <meta name="description" content="Paste a Sleeper league ID to see your fantasy football draft board as a heat map. Each pick is colored by how its player's points compare with what that pick slot normally produces.">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Draft Heat Map">
+  <meta property="og:title" content="Draft Heat Map for Sleeper">
+  <meta property="og:description" content="See your Sleeper fantasy football draft as a heat map: every pick colored by points above or below what its slot normally produces.">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Draft Heat Map for Sleeper">
+  <meta name="twitter:description" content="See your Sleeper fantasy football draft as a heat map: every pick colored by points above or below what its slot normally produces.">
+
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='11' height='11' fill='%233f8ad8'/%3E%3Crect x='13' width='11' height='11' fill='%23ebebeb'/%3E%3Crect y='13' width='11' height='11' fill='%23ebebeb'/%3E%3Crect x='13' y='13' width='11' height='11' fill='%23f28e2b'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="page-head">
+    <h1>Draft Heat Map</h1>
+    <p class="lede">Every pick in your Sleeper draft, colored by how its player's points compare with what a pick in that slot normally produces.</p>
+    <form id="league-form" class="league-form" autocomplete="off">
+      <label for="league-id">Sleeper league ID</label>
+      <div class="row">
+        <input id="league-id" name="league" type="text" inputmode="numeric" placeholder="1392950946014715904" spellcheck="false">
+        <button type="submit">Show board</button>
+      </div>
+    </form>
+  </header>
+
+  <main>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <section id="result" hidden>
+      <div class="result-head">
+        <h2 id="league-title"></h2>
+        <p id="league-sub" class="sub"></p>
+        <p id="rec-note" class="note" hidden></p>
+      </div>
+
+      <div class="legend" aria-label="Color scale">
+        <span class="legend-label">Behind expectation</span>
+        <span id="legend-swatches" class="swatches" aria-hidden="true"></span>
+        <span class="legend-label">Ahead of expectation</span>
+        <span class="legend-key">Gray: on par. Kickers and defenses have no color.</span>
+      </div>
+
+      <div class="board-wrap" id="board-wrap" tabindex="-1">
+        <table id="board" class="board"></table>
+      </div>
+      <p class="hint">Tap or hover a pick for details. Scroll sideways to see every team.</p>
+    </section>
+  </main>
+
+  <div id="tip" class="tip" role="tooltip" hidden></div>
+
+  <footer class="page-foot">
+    <p>Data from the <a href="https://docs.sleeper.com/">Sleeper API</a>. Scoring is half-PPR. Expected points come from a curve fit to 2018&ndash;2025 average draft position and season points for QB, RB, WR and TE.</p>
+  </footer>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
