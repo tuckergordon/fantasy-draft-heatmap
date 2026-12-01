@@ -1,0 +1,12 @@
+{
+  "name": "fantasy-draft-heatmap",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Sleeper fantasy football draft board drawn as a heat map",
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\" && python3 -I -m unittest discover -s tests -p 'test_*.py'",
+    "serve": "node scripts/serve.mjs",
+    "curve": "python3 scripts/build_expected_points.py"
+  }
+}
