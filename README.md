@@ -48,13 +48,13 @@ The Fantasy Football Calculator API sends no CORS header, so this runs offline a
 No build step and no dependencies. The site is plain HTML, CSS and ES modules.
 
 ```bash
-npm run serve   # http://127.0.0.1:8080/
+npm run serve   # http://127.0.0.1:8080/ (serves the source folder, with unfilled placeholders)
 npm test        # JS unit tests (node:test) and Python unit tests
 ```
 
 - `src/logic.js` holds the pure logic: snake layout, expected-points lookup and proration, difference, and color mapping. `src/api.js` loads a league and maps failures to messages. `src/app.js` is the UI.
 - `tests/` covers all of that without a browser. A test checks that text contrast stays at 4.5:1 or better across the whole color scale in light and dark mode.
-- `scripts/check-browser.cjs` drives Chromium through Playwright against the live test league at desktop and phone widths, in light and dark mode, and saves screenshots. It needs the network, so it is not part of `npm test`:
+- `scripts/check-browser.cjs` builds the site the way the deploy does, serves that build, and drives Chromium through Playwright against the live test league at desktop and phone widths, in light and dark mode, and saves screenshots. It needs the network, so it is not part of `npm test`:
 
 ```bash
 node scripts/check-browser.cjs test-results
@@ -62,7 +62,14 @@ node scripts/check-browser.cjs test-results
 
 ## Deploy to GitHub Pages
 
-`.github/workflows/deploy.yml` runs on every push to `main` and on manual dispatch. The `build` job runs the tests, copies `index.html`, `style.css`, both expected-points files, the two images and `src/` into `build/`, and uploads it. The `deploy` job publishes it.
+`.github/workflows/deploy.yml` runs on every push to `main` and on manual dispatch. The `build` job runs the tests, then `scripts/build-site.mjs` assembles `build/`, and the job uploads it. The `deploy` job publishes it.
+
+The build script copies the site files and fills in two placeholders in `index.html`:
+
+- `__SITE_URL__`: the Pages `base_url`, for the absolute URLs in the link preview tags.
+- `__BUILD_ID__`: the commit hash. It goes on the stylesheet and the entry script (`src/app.js?v=<hash>`), on the two modules it imports (through an import map), and on the data files (`app.js` copies its own `?v=` onto its `fetch` calls).
+
+Every deploy therefore loads new URLs for every script, style and data file. GitHub Pages and CDNs such as Cloudflare cache these files for a while, and without this a visitor could get a new `index.html` with an old `app.js`. Browsers without import map support (Safari before 16.4) load the unversioned module URLs and still work. When you open `index.html` locally the placeholders stay in place, which does no harm.
 
 One-time setup in the repository on GitHub:
 
@@ -71,7 +78,7 @@ One-time setup in the repository on GitHub:
 
 ### Link previews
 
-`index.html` has Open Graph and Twitter card tags, with `og-image.png` (1200x630) as the preview image and `apple-touch-icon.png` as the small icon. Preview tags need absolute URLs, so the tags hold a `__SITE_URL__` placeholder. The deploy workflow replaces it with the Pages `base_url`, which is the custom domain when one is set and `https://tuckergordon.github.io/fantasy-draft-heatmap` otherwise. Opening `index.html` locally leaves the placeholder, which only matters to link scrapers.
+`index.html` has Open Graph and Twitter card tags, with `og-image.png` (1200x630) as the preview image and `apple-touch-icon.png` as the small icon. Preview tags need absolute URLs, so the tags hold a `__SITE_URL__` placeholder. The build script replaces it with the Pages `base_url`, which is the custom domain when one is set and `https://tuckergordon.github.io/fantasy-draft-heatmap` otherwise. Opening `index.html` locally leaves the placeholder, which only matters to link scrapers.
 
 Previews are the same for every league, because scrapers do not run JavaScript. To redraw the images after a design change:
 

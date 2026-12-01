@@ -16,7 +16,12 @@ let comparison = new URLSearchParams(location.search).get('compare') === 'all' ?
 let current = null; // the loaded league, kept so the comparison can change without refetching
 let currentWeeks = 0; // weeks scored for the board on screen, used by the tooltip
 
-const getJson = (url) => fetch(url).then((r) => {
+// index.html loads this file as app.js?v=<build id>. Pass the same id on data files so a new
+// deploy never reads an old cached copy of them.
+const buildId = new URL(import.meta.url).searchParams.get('v');
+const versioned = (url) => (buildId ? `${url}?v=${encodeURIComponent(buildId)}` : url);
+
+const getJson = (url) => fetch(versioned(url)).then((r) => {
   if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
   return r.json();
 });
