@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   parseLeagueId, weeksScored, expectedFullSeason, expectedThroughWeek, pointsDifference,
   hasHeat, slotForPick, pickInRound, pickLabel, heatColors, contrastRatio, formatSigned,
-  teamName, chooseDraft, checkDraft, buildBoard, isSuperflex,
+  teamName, chooseDraft, checkDraft, buildBoard, isSuperflex, flattenPicks, bestAndWorst, sortPicks,
 } from '../src/logic.js';
 
 // A tiny curve: index = overall pick, index 0 unused. Pick 1 = 200 ... pick 6 = 150, then flat.
@@ -266,4 +266,48 @@ test('isSuperflex spots a second QB-capable starter slot', () => {
   assert.equal(isSuperflex({ roster_positions: ['QB', 'RB', 'RB', 'WR', 'WR', 'TE', 'FLEX', 'K', 'DEF', 'BN'] }), false);
   assert.equal(isSuperflex({}), false);
   assert.equal(isSuperflex(undefined), false);
+});
+
+// --- pick lists ---
+
+test('flattenPicks lists every pick in draft order with its team name', () => {
+  const b = buildBoard({ draft, picks, users, rosters, stats, curve, positionCurves, weeks: 18 });
+  const all = flattenPicks(b);
+  assert.deepEqual(all.map((p) => p.pickNo), [1, 2, 3, 4, 5, 6]);
+  assert.equal(all[0].teamName, 'Alice FC');
+  assert.equal(all[1].teamName, 'bob');
+});
+
+test('bestAndWorst ranks by difference and drops picks with no expectation', () => {
+  const mk = (pickNo, diff) => ({ pickNo, diff });
+  const list = [mk(1, 10), mk(2, -30), mk(3, null), mk(4, 25), mk(5, -5), mk(6, 0), mk(7, 3)];
+  const { best, worst } = bestAndWorst(list, 2);
+  assert.deepEqual(best.map((p) => p.pickNo), [4, 1]);
+  assert.deepEqual(worst.map((p) => p.pickNo), [2, 5]);
+});
+
+test('bestAndWorst never puts a pick in the wrong list or in both', () => {
+  const only = [{ pickNo: 1, diff: 5 }, { pickNo: 2, diff: 8 }];
+  const r = bestAndWorst(only, 5);
+  assert.deepEqual(r.best.map((p) => p.pickNo), [2, 1]);
+  assert.deepEqual(r.worst, []);
+  assert.deepEqual(bestAndWorst([], 5), { best: [], worst: [] });
+});
+
+test('bestAndWorst breaks ties by earlier pick', () => {
+  const r = bestAndWorst([{ pickNo: 9, diff: 4 }, { pickNo: 3, diff: 4 }], 5);
+  assert.deepEqual(r.best.map((p) => p.pickNo), [3, 9]);
+});
+
+test('sortPicks sorts numbers and text both ways and keeps blanks last', () => {
+  const list = [
+    { pickNo: 1, name: 'b', diff: 5 },
+    { pickNo: 2, name: 'A', diff: null },
+    { pickNo: 3, name: 'c', diff: -2 },
+  ];
+  assert.deepEqual(sortPicks(list, 'diff', 'desc').map((p) => p.pickNo), [1, 3, 2]);
+  assert.deepEqual(sortPicks(list, 'diff', 'asc').map((p) => p.pickNo), [3, 1, 2]);
+  assert.deepEqual(sortPicks(list, 'name', 'asc').map((p) => p.name), ['A', 'b', 'c']);
+  assert.deepEqual(sortPicks(list, 'bogus', 'asc').map((p) => p.pickNo), [1, 2, 3]);
+  assert.deepEqual(list.map((p) => p.pickNo), [1, 2, 3]); // input not changed
 });

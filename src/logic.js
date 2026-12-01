@@ -196,3 +196,46 @@ export function buildBoard({ draft, picks, users, rosters, stats, curve, positio
 
   return { numTeams: teams, rounds, columns, rows, totals };
 }
+
+// ---- pick lists ----
+
+/** Every drawn pick in draft order, each with the name of the team that made it. */
+export function flattenPicks(board) {
+  const out = [];
+  for (const row of board.rows) {
+    for (const c of row.cells) {
+      if (c) out.push({ ...c, teamName: board.columns[c.slot - 1]?.name ?? `Slot ${c.slot}` });
+    }
+  }
+  return out.sort((a, b) => a.pickNo - b.pickNo);
+}
+
+/**
+ * The `n` picks furthest above expectation and the `n` furthest below it.
+ * Picks with no expectation (kickers, defenses, unscored weeks) are left out, and a pick
+ * is "best" only if it beat expectation and "worst" only if it fell short.
+ */
+export function bestAndWorst(picks, n = 5) {
+  const rated = picks.filter((p) => p.diff != null);
+  const byDiff = [...rated].sort((a, b) => b.diff - a.diff || a.pickNo - b.pickNo);
+  return {
+    best: byDiff.filter((p) => p.diff > 0).slice(0, n),
+    worst: byDiff.filter((p) => p.diff < 0).reverse().slice(0, n),
+  };
+}
+
+const SORT_KEYS = new Set(['pickNo', 'name', 'position', 'team', 'teamName', 'points', 'expected', 'diff']);
+
+/** A sorted copy. Blank values go last in either direction; ties keep draft order. */
+export function sortPicks(picks, key = 'pickNo', dir = 'asc') {
+  if (!SORT_KEYS.has(key)) key = 'pickNo';
+  const sign = dir === 'desc' ? -1 : 1;
+  const blank = (v) => v == null || v === '';
+  return [...picks].sort((a, b) => {
+    const x = a[key];
+    const y = b[key];
+    if (blank(x) || blank(y)) return blank(x) === blank(y) ? a.pickNo - b.pickNo : blank(x) ? 1 : -1;
+    const c = typeof x === 'string' ? x.localeCompare(y, undefined, { sensitivity: 'base' }) : x - y;
+    return c * sign || a.pickNo - b.pickNo;
+  });
+}

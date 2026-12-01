@@ -57,6 +57,18 @@
         <label><input type="radio" name="compare" value="all"> All positions</label>
       </fieldset>
 
+      <section id="extremes" class="extremes" aria-label="Best and worst picks" hidden>
+        <div class="extremes-col">
+          <h3>Best picks</h3>
+          <ol id="best-list" class="extreme-list"></ol>
+        </div>
+        <div class="extremes-col">
+          <h3>Worst picks</h3>
+          <ol id="worst-list" class="extreme-list"></ol>
+        </div>
+      </section>
+      <p class="view-link"><a id="table-link" href="table.html">See every pick in a table</a></p>
+
       <div class="legend" aria-label="Color scale">
         <span class="legend-label">Behind expectation</span>
         <span id="legend-swatches" class="swatches" aria-hidden="true"></span>
@@ -80,7 +92,7 @@
   <!-- __BUILD_ID__ is the commit hash, filled in at deploy time (see scripts/build-site.mjs).
        The import map gives the imported modules the same ?v= so every deploy loads fresh files.
        Browsers without import map support load the unversioned URLs. -->
-  <script type="importmap">{"imports":{"./src/api.js":"./src/api.js?v=__BUILD_ID__","./src/logic.js":"./src/logic.js?v=__BUILD_ID__"}}</script>
+  <script type="importmap">{"imports":{"./src/api.js":"./src/api.js?v=__BUILD_ID__","./src/logic.js":"./src/logic.js?v=__BUILD_ID__","./src/shared.js":"./src/shared.js?v=__BUILD_ID__"}}</script>
   <script type="module" src="src/app.js?v=__BUILD_ID__"></script>
 </body>
 </html>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>All picks | Draft Heat Map for Sleeper</title>
+  <meta name="description" content="Every pick in a Sleeper fantasy football draft in one sortable table: points, expected points and the difference.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='11' height='11' fill='%233f8ad8'/%3E%3Crect x='13' width='11' height='11' fill='%23ebebeb'/%3E%3Crect y='13' width='11' height='11' fill='%23ebebeb'/%3E%3Crect x='13' y='13' width='11' height='11' fill='%23f28e2b'/%3E%3C/svg%3E">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css?v=__BUILD_ID__">
+</head>
+<body>
+  <header class="page-head">
+    <h1>All picks</h1>
+    <p class="lede">Every pick in your Sleeper draft in one table. Click a column heading to sort.</p>
+    <form id="league-form" class="league-form" autocomplete="off">
+      <label for="league-id">Sleeper league ID</label>
+      <div class="row">
+        <input id="league-id" name="league" type="text" inputmode="numeric" placeholder="1392950946014715904" spellcheck="false">
+        <button type="submit">Show picks</button>
+      </div>
+    </form>
+  </header>
+
+  <main>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <section id="result" hidden>
+      <div class="result-head">
+        <h2 id="league-title"></h2>
+        <p id="league-sub" class="sub"></p>
+        <p id="rec-note" class="note" hidden></p>
+        <p id="sf-note" class="note" hidden></p>
+      </div>
+
+      <p class="view-link"><a id="board-link" href="index.html">Back to the draft board</a></p>
+
+      <div class="controls">
+        <fieldset id="compare" class="compare" hidden>
+          <legend>Compare each pick with</legend>
+          <label><input type="radio" name="compare" value="position" checked> The same position</label>
+          <label><input type="radio" name="compare" value="all"> All positions</label>
+        </fieldset>
+        <label class="filter">Position
+          <select id="position-filter"></select>
+        </label>
+      </div>
+
+      <div class="board-wrap">
+        <table id="picks" class="picks"></table>
+      </div>
+      <p id="count" class="hint"></p>
+    </section>
+  </main>
+
+  <footer class="page-foot">
+    <p>Data from the <a href="https://docs.sleeper.com/">Sleeper API</a>. Scoring is half-PPR. Difference is actual points minus the points that pick slot normally produces, through the weeks scored. Kickers and defenses have no expectation, so they have no difference.</p>
+  </footer>
+
+  <!-- __BUILD_ID__ is the commit hash, filled in at deploy time (see scripts/build-site.mjs). -->
+  <script type="importmap">{"imports":{"./src/api.js":"./src/api.js?v=__BUILD_ID__","./src/logic.js":"./src/logic.js?v=__BUILD_ID__","./src/shared.js":"./src/shared.js?v=__BUILD_ID__"}}</script>
+  <script type="module" src="src/table.js?v=__BUILD_ID__"></script>
+</body>
+</html>
