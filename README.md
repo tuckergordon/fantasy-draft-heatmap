@@ -65,6 +65,18 @@ One-time setup in the repository on GitHub:
 1. Settings, Pages, Source: choose **GitHub Actions**.
 2. Merge to `main` (or run the workflow from the Actions tab). The site goes live at `https://tuckergordon.github.io/fantasy-draft-heatmap/`. All paths are relative, so the project subpath works.
 
+### Link previews
+
+`index.html` has Open Graph and Twitter card tags, with `og-image.png` (1200x630) as the preview image and `apple-touch-icon.png` as the small icon. Preview tags need absolute URLs, so the tags hold a `__SITE_URL__` placeholder. The deploy workflow replaces it with the Pages `base_url`, which is the custom domain when one is set and `https://tuckergordon.github.io/fantasy-draft-heatmap` otherwise. Opening `index.html` locally leaves the placeholder, which only matters to link scrapers.
+
+Previews are the same for every league, because scrapers do not run JavaScript. To redraw the images after a design change:
+
+```bash
+node scripts/make-preview-images.cjs
+```
+
+Messaging apps cache previews per URL. If an old preview sticks, share the link with an extra query string, such as `?v=2`.
+
 ### Custom domain
 
 The secret-santa site uses `secret-santa.tuckergordon.dev`. For this repo, pick a name such as `draft-heatmap.tuckergordon.dev`:
