@@ -102,3 +102,30 @@ test('network failure and server errors -> network', async () => {
 test('every BoardError carries a readable message', async () => {
   await assert.rejects(loadBoard('1', { fetchFn: fakeFetch({ '/league/1': null }), curve }), (e) => /not found/i.test(e.message));
 });
+
+const positionCurves = {
+  RB: [null, 180, 170, 160], WR: [null, 190, 180, 170], TE: [null, 150, 140, 130], QB: [null, 300, 290, 280],
+};
+
+test('loadBoard compares by position by default and can rebuild against the pooled curve', async () => {
+  const r = await loadBoard('1', { fetchFn: fakeFetch(happy()), curve, positionCurves });
+  assert.equal(r.comparison, 'position');
+  assert.equal(r.board.rows[0].cells[0].expected, 180 * 9 / 18); // RB curve
+  const all = r.rebuild('all');
+  assert.equal(all.rows[0].cells[0].expected, 200 * 9 / 18);
+});
+
+test('loadBoard honours a requested comparison', async () => {
+  const r = await loadBoard('1', { fetchFn: fakeFetch(happy()), curve, positionCurves, comparison: 'all' });
+  assert.equal(r.comparison, 'all');
+  assert.equal(r.board.rows[0].cells[0].expected, 200 * 9 / 18);
+});
+
+test('loadBoard warns about superflex leagues, whose ADP data does not match the curves', async () => {
+  const sf = league({ roster_positions: ['QB', 'RB', 'WR', 'SUPER_FLEX', 'BN'] });
+  const r = await loadBoard('1', { fetchFn: fakeFetch(happy({ '/league/1': sf })), curve, positionCurves });
+  assert.match(r.superflexNote, /superflex/i);
+  assert.match(r.superflexNote, /QB/);
+  const plain = await loadBoard('1', { fetchFn: fakeFetch(happy()), curve, positionCurves });
+  assert.equal(plain.superflexNote, null);
+});

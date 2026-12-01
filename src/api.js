@@ -1,5 +1,5 @@
 // Loads a league from the Sleeper API and turns it into a board. `fetchFn` is injectable for tests.
-import { buildBoard, checkDraft, chooseDraft, weeksScored } from './logic.js';
+import { buildBoard, checkDraft, chooseDraft, isSuperflex, weeksScored } from './logic.js';
 
 const BASE = 'https://api.sleeper.app/v1';
 
@@ -31,7 +31,11 @@ async function getJson(fetchFn, path, { notFound } = {}) {
   }
 }
 
-export async function loadBoard(leagueId, { fetchFn = (u) => fetch(u), curve }) {
+/**
+ * `curve` is the pooled expected-points curve and `positionCurves` the per-position ones.
+ * The result's `rebuild(comparison)` redraws the board for 'position' or 'all' without refetching.
+ */
+export async function loadBoard(leagueId, { fetchFn = (u) => fetch(u), curve, positionCurves, comparison }) {
   const leagueNotFound = () => new BoardError('league_not_found', `League ${leagueId} was not found on Sleeper. Check the ID and try again.`);
   const league = await getJson(fetchFn, `/league/${leagueId}`, { notFound: leagueNotFound });
   if (!league || typeof league !== 'object') throw leagueNotFound();
@@ -61,14 +65,24 @@ export async function loadBoard(leagueId, { fetchFn = (u) => fetch(u), curve }) 
     currentSeason: state?.season,
     lastScoredLeg: league.settings?.last_scored_leg,
   });
-  const board = buildBoard({
-    draft, picks, users, rosters, stats, curve, weeks, numTeams: league.settings?.num_teams,
+  const rebuild = (mode) => buildBoard({
+    draft, picks, users, rosters, stats, curve, positionCurves, comparison: mode, weeks,
+    numTeams: league.settings?.num_teams,
   });
+  const chosen = comparison ?? (positionCurves ? 'position' : 'all');
 
   const rec = league.scoring_settings?.rec;
   const recNote = rec === 0.5
     ? null
     : `This league scores ${rec ?? 0} per reception. Values here use standard half-PPR scoring (0.5 per reception).`;
 
-  return { leagueId, leagueName: league.name, season: String(league.season), weeks, board, recNote };
+  const superflexNote = isSuperflex(league)
+    ? 'This league starts a second QB (superflex). The curves come from 1-QB drafts, where QBs go later, '
+      + 'so QB picks here face a higher bar and will look worse than they are.'
+    : null;
+
+  return {
+    leagueId, leagueName: league.name, season: String(league.season), weeks,
+    comparison: chosen, board: rebuild(chosen), rebuild, recNote, superflexNote,
+  };
 }

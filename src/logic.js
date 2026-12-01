@@ -139,11 +139,24 @@ export function checkDraft(draft) {
   return null;
 }
 
+/** True when the league starts a second QB-capable player. The ADP data behind the curves is 1-QB. */
+export function isSuperflex(league) {
+  const slots = league?.roster_positions;
+  if (!Array.isArray(slots)) return false;
+  return slots.includes('SUPER_FLEX') || slots.filter((s) => s === 'QB').length >= 2;
+}
+
 /**
  * Build the board grid.
  * rows[r].cells[c] is the pick in round r+1 for the team in draft slot c+1, or null if missing.
+ *
+ * `comparison` picks the expectation: 'position' compares a pick with the curve for its own
+ * position (QB, RB, WR or TE), 'all' with the pooled curve. 'position' is the default when
+ * `positionCurves` is given, and a position with no curve of its own falls back to the pooled one.
+ * Each cell's `baseline` says which curve was used.
  */
-export function buildBoard({ draft, picks, users, rosters, stats, curve, weeks, numTeams }) {
+export function buildBoard({ draft, picks, users, rosters, stats, curve, positionCurves, comparison, weeks, numTeams }) {
+  const useAll = (comparison ?? (positionCurves ? 'position' : 'all')) === 'all';
   const teams = Number(draft.settings?.teams) || numTeams || Math.max(0, ...picks.map((p) => p.draft_slot || 0));
   const rounds = Math.max(Number(draft.settings?.rounds) || 0, ...picks.map((p) => p.round || 0));
   const userById = new Map(users.map((u) => [u.user_id, u]));
@@ -159,7 +172,8 @@ export function buildBoard({ draft, picks, users, rosters, stats, curve, weeks, 
     const md = p.metadata || {};
     const heat = hasHeat(md.position);
     const points = stats?.[p.player_id]?.pts_half_ppr ?? 0;
-    const expected = heat ? expectedThroughWeek(curve, p.pick_no, weeks) : null;
+    const own = !useAll && heat ? positionCurves?.[md.position] : null;
+    const expected = heat ? expectedThroughWeek(own ?? curve, p.pick_no, weeks) : null;
     const diff = heat && weeks > 0 && expected != null ? pointsDifference(points, expected) : null;
     rosterBySlot[slot - 1] ??= p.roster_id;
     rows[round - 1].cells[slot - 1] = {
@@ -168,7 +182,7 @@ export function buildBoard({ draft, picks, users, rosters, stats, curve, weeks, 
       rosterId: p.roster_id, playerId: p.player_id,
       name: `${md.first_name ?? ''} ${md.last_name ?? ''}`.trim() || String(p.player_id),
       position: md.position, team: md.team,
-      points, expected, diff, heat,
+      points, expected, diff, heat, baseline: own ? md.position : 'all',
     };
     if (diff != null) totals[slot - 1] = (totals[slot - 1] ?? 0) + diff;
   }
